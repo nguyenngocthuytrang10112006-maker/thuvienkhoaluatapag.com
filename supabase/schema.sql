@@ -168,8 +168,6 @@ alter table public.comments enable row level security;  alter table public.event
 
 create policy p_sel on public.profiles for select to authenticated using (id=auth.uid() or public.is_admin());
 create policy p_upd on public.profiles for update to authenticated using (id=auth.uid()) with check (id=auth.uid());
-revoke insert, update, delete on public.profiles from anon, authenticated;
-grant update (full_name, code, class_name) on public.profiles to authenticated;
 
 create policy s_sel on public.subjects for select to authenticated using (true);
 create policy s_ins on public.subjects for insert to authenticated with check (public.is_staff());
@@ -201,6 +199,16 @@ create policy m_sel on public.messages for select to authenticated using (true);
 create policy m_ins on public.messages for insert to authenticated with check (user_id=auth.uid());
 create policy m_del on public.messages for delete to authenticated using (user_id=auth.uid() or public.is_staff());
 alter publication supabase_realtime add table public.messages; -- tin nhắn hiện ngay, không cần tải lại trang
+
+-- ===== Quyền trên bảng: ghi rõ từng quyền, không phụ thuộc mặc định của Supabase. Người chưa đăng nhập không có quyền nào. =====
+revoke all on public.profiles, public.subjects, public.documents, public.versions, public.doc_stats,
+  public.bookmarks, public.votes, public.messages, public.comments, public.events from anon, authenticated;
+grant select on public.profiles, public.doc_stats, public.events to authenticated;
+grant update (full_name, code, class_name) on public.profiles to authenticated;
+grant select, insert, update, delete on public.subjects, public.documents to authenticated;
+grant select, insert on public.versions to authenticated;
+grant select, insert, delete on public.bookmarks, public.votes, public.messages, public.comments to authenticated;
+grant execute on function public.is_staff(), public.is_admin() to authenticated;
 
 revoke execute on function public.vote_counts(timestamptz) from public, anon; grant execute on function public.vote_counts(timestamptz) to authenticated;
 revoke execute on function public.log_event(uuid,text), public.set_role(uuid,text), public.set_research_consent(boolean) from public, anon;
