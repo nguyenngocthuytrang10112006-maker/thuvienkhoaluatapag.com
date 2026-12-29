@@ -45,6 +45,17 @@ create table public.events (id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles on delete cascade,
   document_id uuid not null references public.documents on delete cascade,
   kind text not null check (kind in ('view','download')), at timestamptz not null default now());
+-- Lượt đẩy: mỗi người một lượt cho mỗi tài liệu.
+create table public.votes (user_id uuid not null default auth.uid() references public.profiles on delete cascade,
+  document_id uuid not null references public.documents on delete cascade,
+  created_at timestamptz not null default now(), primary key (user_id, document_id));
+-- Chat lớp: subject_id trống là phòng chung, có giá trị là phòng của môn đó.
+create table public.messages (id uuid primary key default gen_random_uuid(),
+  subject_id uuid references public.subjects on delete cascade,
+  document_id uuid references public.documents on delete set null,
+  user_id uuid references public.profiles on delete cascade, by_name text not null default '', by_role text not null default 'sv',
+  body text not null check (length(btrim(body)) between 1 and 1000), created_at timestamptz not null default now());
+create index on public.messages (subject_id, created_at); create index on public.messages (user_id, created_at); create index on public.votes (document_id);
 create index on public.documents (subject_id); create index on public.versions (document_id);
 create index on public.comments (document_id); create index on public.events (at);
 
@@ -105,7 +116,28 @@ begin
 end $$;
 create trigger guard_comment before insert on public.comments for each row execute function public.guard_comment();
 
+create function public.guard_vote() returns trigger language plpgsql set search_path = '' as $$
+begin new.created_at := now(); return new; end $$;
+create trigger guard_vote before insert on public.votes for each row execute function public.guard_vote();
+
+create function public.guard_message() returns trigger language plpgsql security definer set search_path = '' as $$
+declare p public.profiles;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if (select count(*) from public.messages where user_id = p.id and created_at > now() - interval '30 seconds') >= 10 then
+    raise exception 'Bạn nhắn quá nhanh. Vui lòng chờ một chút.'; end if;
+  if new.document_id is not null and not exists (select 1 from public.documents where id = new.document_id and status = 'approved') then
+    raise exception 'Chỉ gửi được tài liệu đã duyệt vào chat.'; end if;
+  new.user_id := p.id; new.by_name := p.full_name; new.by_role := p.role; new.created_at := clock_timestamp(); return new;
+end $$;
+create trigger guard_message before insert on public.messages for each row execute function public.guard_message();
+
 -- ===== Hàm web gọi =====
+-- Chỉ trả tổng số lượt đẩy, không cho biết ai đã đẩy.
+create function public.vote_counts(since timestamptz default null) returns table (document_id uuid, n bigint)
+  language sql stable security definer set search_path = '' as
+$$ select v.document_id, count(*) from public.votes v join public.documents d on d.id = v.document_id
+   where auth.uid() is not null and d.status = 'approved' and (since is null or v.created_at >= since) group by v.document_id $$;
 create function public.log_event(doc uuid, k text) returns void language plpgsql security definer set search_path = '' as $$
 begin
   if auth.uid() is null or k not in ('view','download') then raise exception 'Không hợp lệ'; end if;
@@ -131,6 +163,7 @@ end $$;
 alter table public.profiles enable row level security;  alter table public.subjects enable row level security;
 alter table public.documents enable row level security; alter table public.versions enable row level security;
 alter table public.doc_stats enable row level security; alter table public.bookmarks enable row level security;
+alter table public.votes enable row level security;    alter table public.messages enable row level security;
 alter table public.comments enable row level security;  alter table public.events enable row level security;
 
 create policy p_sel on public.profiles for select to authenticated using (id=auth.uid() or public.is_admin());
@@ -160,6 +193,16 @@ create policy c_ins on public.comments for insert to authenticated with check (u
 create policy c_del on public.comments for delete to authenticated using (user_id=auth.uid() or public.is_staff());
 create policy e_sel on public.events for select to authenticated using (user_id=auth.uid() or public.is_staff());
 
+create policy vo_sel on public.votes for select to authenticated using (user_id=auth.uid());
+create policy vo_ins on public.votes for insert to authenticated with check (user_id=auth.uid() and exists (
+  select 1 from public.documents d where d.id=document_id and d.status='approved' and d.owner_id is distinct from auth.uid()));
+create policy vo_del on public.votes for delete to authenticated using (user_id=auth.uid());
+create policy m_sel on public.messages for select to authenticated using (true);
+create policy m_ins on public.messages for insert to authenticated with check (user_id=auth.uid());
+create policy m_del on public.messages for delete to authenticated using (user_id=auth.uid() or public.is_staff());
+alter publication supabase_realtime add table public.messages; -- tin nhắn hiện ngay, không cần tải lại trang
+
+revoke execute on function public.vote_counts(timestamptz) from public, anon; grant execute on function public.vote_counts(timestamptz) to authenticated;
 revoke execute on function public.log_event(uuid,text), public.set_role(uuid,text), public.set_research_consent(boolean) from public, anon;
 grant execute on function public.log_event(uuid,text), public.set_role(uuid,text), public.set_research_consent(boolean) to authenticated;
 

@@ -33,11 +33,20 @@ Từ đây bạn duyệt quyền giảng viên cho thầy cô ngay trong mục *
 | | Sinh viên | Giảng viên | Quản trị |
 |---|---|---|---|
 | Xem, tìm, tải, lưu, hỏi đáp | Có | Có | Có |
+| Chat lớp, đẩy tài liệu của người khác | Có | Có | Có |
+| Xóa tin nhắn của người khác | | Có | Có |
 | Đăng, cập nhật tài liệu của mình | Chờ duyệt | Công khai ngay | Công khai ngay |
 | Duyệt bài, thêm và sửa môn, sửa hoặc xóa mọi tài liệu, xem thống kê | | Có | Có |
 | Đổi vai trò, xóa môn | | | Có |
 
+## Cách tính xếp hạng
+- Mỗi người đẩy được **một lượt** cho mỗi tài liệu, rút lại được, không tự đẩy tài liệu của mình.
+- Tài liệu xếp theo số lượt đẩy trong 7 ngày, 30 ngày hoặc từ trước đến nay. Bằng lượt thì tài liệu được tải nhiều hơn đứng trước.
+- Người đóng góp: mỗi tài liệu được công khai **10 điểm**, mỗi lượt đẩy nhận được **2 điểm**.
+- Không ai thấy được ai đã đẩy tài liệu nào, chỉ thấy tổng số.
+
 ## Lưu ý khi vận hành
+- **Chat lớp** là phòng chung cho mọi thành viên, giảng viên xóa được tin không phù hợp. Mỗi người gửi tối đa 10 tin trong 30 giây.
 - **Email xác nhận:** dịch vụ gửi thư có sẵn của Supabase giới hạn rất ít thư mỗi giờ. Khi mở cho cả lớp, hãy nối SMTP riêng ở **Authentication**, **Emails**. Nếu chỉ thử nghiệm nhóm nhỏ, có thể tạm tắt **Confirm email**.
 - **Gói miễn phí** có giới hạn dung lượng và tạm dừng dự án khi lâu không có người dùng. Xem mức hiện hành tại https://supabase.com/pricing.
 - **Sao lưu:** định kỳ tải bản sao tài liệu quan trọng. Xóa tài liệu trên web là xóa hẳn.

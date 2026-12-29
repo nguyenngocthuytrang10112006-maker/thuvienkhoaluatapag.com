@@ -141,7 +141,7 @@ Xác định vi phạm nào ảnh hưởng đến tính hợp pháp và hướng
 - indemnity: bồi hoàn
 - assignment: chuyển giao quyền
 - severability: tính độc lập của điều khoản`],
-    ['tr','Sơ đồ ôn ba quy luật của phép biện chứng duy vật','Đề thi, ôn tập','Vai trò, nội dung chính và ví dụ gợi ý.','ôn tập, triết','s',11,198,102,
+    ['tr','Sơ đồ ôn ba quy luật của phép biện chứng duy vật','Đề thi, ôn tập','Vai trò, nội dung chính và ví dụ gợi ý.','ôn tập, triết','b',11,198,102,
 `## Quy luật thống nhất và đấu tranh của các mặt đối lập
 Chỉ ra nguồn gốc, động lực của sự phát triển.
 
@@ -153,7 +153,7 @@ Chỉ ra khuynh hướng của sự phát triển. Từ khóa: tính kế thừa
 
 ## Gợi ý làm bài
 Mỗi quy luật chuẩn bị một ví dụ tự nhiên, một ví dụ xã hội và một ví dụ từ chính việc học.`],
-    ['kn','Dàn ý bản luận cứ bảo vệ','Đề cương','Khung viết ngắn gọn cho phiên diễn án.','diễn án, viết','g',13,117,59,
+    ['kn','Dàn ý bản luận cứ bảo vệ','Đề cương','Khung viết ngắn gọn cho phiên diễn án.','diễn án, viết','c',13,117,59,
 `## Mở đầu
 Giới thiệu tư cách tham gia và yêu cầu của thân chủ.
 
@@ -175,6 +175,12 @@ Nêu cụ thể nội dung đề nghị Hội đồng xét xử chấp nhận.`]
 - Câu cần trích nguyên văn (kèm số trang):
 - Nhận xét của người đọc:`,'pending']
   ],
+  // [thứ tự tài liệu, lượt đẩy trong 7 ngày, trong 30 ngày, cũ hơn]
+  votes: [[1,6,9,3],[2,9,18,8],[3,4,7,2],[4,2,8,6],[5,7,16,14],[6,1,5,3],[7,5,12,9],[8,8,11,4],[9,3,9,5],[10,2,4,2]],
+  // phòng, vai người gửi, số phút trước, nội dung, thứ tự tài liệu đính kèm
+  chat: [['','g',1510,'Chào cả lớp, từ tuần này tài liệu và thông báo chung sẽ trao đổi tại đây.'],['','s',1470,'Dạ em cảm ơn thầy cô ạ.'],
+    ['','b',190,'Mọi người ôn Hiến pháp xem bộ câu hỏi này nhé, chia mức độ rất rõ.',5],['','c',172,'Hay quá, mình vừa đẩy một lượt rồi.'],['','s',41,'Nhóm nào làm thuyết trình tuần tới chưa có đề tài thì nhắn mình với.'],
+    ['ds','s',320,'Tình huống tuần này có cần nêu cả thời hiệu khởi kiện không ạ?'],['ds','g',300,'Có, em đặt ở phần căn cứ pháp luật rồi áp dụng vào mốc thời gian của tình huống.',2]],
   sources: [
     ['Văn bản pháp luật Việt Nam',[
       ['Cơ sở dữ liệu quốc gia về văn bản pháp luật','https://vbpl.vn','Bộ Tư pháp. Có tình trạng hiệu lực và lược đồ văn bản, từ Trung ương đến địa phương.'],

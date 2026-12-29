@@ -2,6 +2,7 @@
 window.uid = () => crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 const extOf = n => (n.includes('.') ? n.split('.').pop() : '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
 
+const SAMPLE = { g: ['gv', 'Giảng viên mẫu'], s: ['sv', 'Sinh viên mẫu'], b: ['svb', 'Sinh viên mẫu B'], c: ['svc', 'Sinh viên mẫu C'] };
 function demoStore() {
   let idb = null, st = null, me = null; const mem = new Map();
   const tx = (store, mode, fn) => new Promise((ok, no) => { const t = idb.transaction(store, mode), r = fn(t.objectStore(store)); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); });
@@ -15,14 +16,14 @@ function demoStore() {
   const own = d => { if (!d || (d.owner_id !== me.id && !staff())) throw Error('Bạn không có quyền sửa tài liệu này.'); return d; };
   const doc = id => st.docs.find(d => d.id === id);
   function fresh() {
-    const S = window.SEED, now = Date.now(), day = 864e5, who = { g: ['gv', 'Giảng viên mẫu'], s: ['sv', 'Sinh viên mẫu'] };
+    const S = window.SEED, now = Date.now(), day = 864e5, who = SAMPLE;
     const u = (id, role, full_name, code, class_name) => ({ id, role, full_name, code, class_name, email: id + '@demo.vn', wants_staff: false, research_consent: true, demo: true, created_at: new Date(now - 20 * day).toISOString() });
     return {
       users: [u('gv', 'gv', 'Giảng viên mẫu', 'GV001', 'Khoa Luật'), u('sv', 'sv', 'Sinh viên mẫu', 'SV001', 'Luật K01'), u('admin', 'admin', 'Quản trị mẫu', 'QT001', '')],
       subjects: S.subjects.map(([id, name, short, grp, color, description]) => ({ id, name, short, grp, color, description })),
       docs: S.docs.map(([subject_id, title, type, description, tags, w, ago, views, downloads, text, status], i) => {
         const at = new Date(now - ago * day - i * 36e5 - 18e5).toISOString(), [owner_id, owner_name] = who[w];
-        return { id: 'mau' + (i + 1), subject_id, title, type, description, tags, source: 'Nội dung mẫu của bản dùng thử', owner_id, owner_name, owner_role: owner_id, status: status || 'approved', review_note: '', views, downloads, created_at: at, updated_at: at,
+        return { id: 'mau' + (i + 1), subject_id, title, type, description, tags, source: 'Nội dung mẫu của bản dùng thử', owner_id, owner_name, owner_role: owner_id === 'gv' ? 'gv' : 'sv', status: status || 'approved', review_note: '', views, downloads, created_at: at, updated_at: at,
           versions: [{ id: 'v' + i, n: 1, kind: 'text', text, file_name: title + '.txt', size: new Blob([text]).size, mime: 'text/plain', note: '', by_name: owner_name, created_at: at }] };
       }),
       marks: { sv: ['mau2', 'mau5'], gv: ['mau1'] },
@@ -31,6 +32,13 @@ function demoStore() {
       events: []
     };
   }
+  // Thêm dữ liệu mẫu của tính năng mới cho người đã mở bản cũ.
+  const upgrade = () => {
+    const now = Date.now(), day = 864e5;
+    if (!st.votes) { st.votes = []; for (const [i, w, m, o] of SEED.votes) if (st.docs.some(d => d.id === 'mau' + i)) [[w, 0.2, 6], [m - w, 8, 20], [o, 32, 30]].forEach(([n, from, span], k) => { for (let j = 0; j < n; j++) st.votes.push({ user_id: `x${k}-${j}`, document_id: 'mau' + i, created_at: new Date(now - (from + span * j / Math.max(n, 1)) * day).toISOString() }); }); }
+    if (!st.messages) st.messages = SEED.chat.map(([room, w, min, body, i], k) => ({ id: 'm' + k, subject_id: room || null, document_id: i ? 'mau' + i : null, user_id: SAMPLE[w][0], by_name: SAMPLE[w][1], by_role: w === 'g' ? 'gv' : 'sv', body, created_at: new Date(now - min * 6e4).toISOString() }));
+  };
+  const count = since => { const c = {}; for (const v of st.votes) if ((!since || v.created_at >= since) && doc(v.document_id)?.status === 'approved') c[v.document_id] = (c[v.document_id] || 0) + 1; return c; };
   const version = async (p, note) => {
     const v = { id: uid(), kind: p.kind, note: note || '', by_name: me.full_name, created_at: new Date().toISOString(), file_name: '', size: 0, mime: '' };
     if (p.kind === 'link') return { ...v, url: p.url };
@@ -41,7 +49,7 @@ function demoStore() {
     demo: true, get me() { return me; },
     async init() {
       try { idb = await new Promise((ok, no) => { const r = indexedDB.open('ke-mo', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } catch { idb = null; }
-      st = await get('state'); if (!st) { st = fresh(); await save(); }
+      st = await get('state'); if (!st) st = fresh(); if (!st.votes || !st.messages) { upgrade(); await save(); }
       const id = sess(); me = st.users.find(u => u.id === id) || null; return me;
     },
     async quick(role) { me = st.users.find(u => u.id === role); sess({ id: me.id, keep: true }); return me; },
@@ -58,17 +66,17 @@ function demoStore() {
     async signOut() { me = null; sess(null); },
     async resetPw() { throw Error('Bản dùng thử không gửi email. Tính năng này hoạt động sau khi nối Supabase.'); },
     async load() {
-      return structuredClone({ subjects: st.subjects, docs: st.docs.filter(d => d.status === 'approved' || d.owner_id === me.id || staff()), marks: st.marks[me.id] || [], users: me.role === 'admin' ? st.users : [] });
+      return structuredClone({ subjects: st.subjects, docs: st.docs.filter(d => d.status === 'approved' || d.owner_id === me.id || staff()), marks: st.marks[me.id] || [], votes: count(), voted: st.votes.filter(v => v.user_id === me.id).map(v => v.document_id), users: me.role === 'admin' ? st.users : [] });
     },
     async saveSubject(s) { if (!staff()) throw Error('Chỉ giảng viên được sửa môn học.'); const o = st.subjects.find(x => x.id === s.id); if (o) Object.assign(o, s); else st.subjects.push({ ...s, id: uid() }); await save(); },
-    async delSubject(id) { if (me.role !== 'admin') throw Error('Chỉ quản trị viên được xóa môn học.'); if (st.docs.some(d => d.subject_id === id)) throw Error('Môn học còn tài liệu. Hãy chuyển hoặc xóa tài liệu trước.'); st.subjects = st.subjects.filter(s => s.id !== id); await save(); },
+    async delSubject(id) { if (me.role !== 'admin') throw Error('Chỉ quản trị viên được xóa môn học.'); if (st.docs.some(d => d.subject_id === id)) throw Error('Môn học còn tài liệu. Hãy chuyển hoặc xóa tài liệu trước.'); st.subjects = st.subjects.filter(s => s.id !== id); st.messages = st.messages.filter(m => m.subject_id !== id); await save(); },
     async addDoc(m, p) {
       const v = await version(p, ''), at = v.created_at, id = uid();
       st.docs.push({ id, ...m, owner_id: me.id, owner_name: me.full_name, owner_role: me.role, status: staff() ? 'approved' : 'pending', review_note: '', views: 0, downloads: 0, created_at: at, updated_at: at, versions: [{ ...v, n: 1 }] }); await save(); return id;
     },
     async editDoc(id, m) { const d = own(doc(id)); Object.assign(d, m, { updated_at: new Date().toISOString() }); if (!staff()) { d.status = 'pending'; d.review_note = ''; } await save(); },
     async addVersion(id, p, note) { const d = own(doc(id)), v = await version(p, note); d.versions.unshift({ ...v, n: d.versions[0].n + 1 }); d.updated_at = v.created_at; if (!staff()) { d.status = 'pending'; d.review_note = ''; } await save(); },
-    async delDoc(id) { const d = own(doc(id)); for (const v of d.versions) if (v.kind === 'file') await rm('file:' + v.id); st.docs = st.docs.filter(x => x !== d); st.comments = st.comments.filter(c => c.document_id !== id); st.events = st.events.filter(e => e.document_id !== id); await save(); },
+    async delDoc(id) { const d = own(doc(id)); for (const v of d.versions) if (v.kind === 'file') await rm('file:' + v.id); st.docs = st.docs.filter(x => x !== d); st.comments = st.comments.filter(c => c.document_id !== id); st.events = st.events.filter(e => e.document_id !== id); st.votes = st.votes.filter(v => v.document_id !== id); st.messages.forEach(m => { if (m.document_id === id) m.document_id = null; }); await save(); },
     async review(id, status, note) { if (!staff()) throw Error('Chỉ giảng viên được duyệt.'); Object.assign(doc(id), { status, review_note: note || '' }); await save(); },
     async mark(id, on) { const a = new Set(st.marks[me.id] || []); on ? a.add(id) : a.delete(id); st.marks[me.id] = [...a]; await save(); },
     async comments(id) { return structuredClone(st.comments.filter(c => c.document_id === id)); },
@@ -79,7 +87,14 @@ function demoStore() {
     async setRole(id, role) { if (me.role !== 'admin' || id === me.id) throw Error('Không thể đổi vai trò này.'); Object.assign(st.users.find(u => u.id === id), { role, wants_staff: false }); await save(); },
     async updateMe(f) { Object.assign(me, f); await save(); },
     async consent(ok) { me.research_consent = ok; if (!ok) st.events = st.events.filter(e => e.user_id !== me.id); await save(); },
-    async events() { return structuredClone(st.events); }
+    async events() { return structuredClone(st.events); },
+    async vote(id, on) { const d = doc(id); if (d.owner_id === me.id) throw Error('Bạn không thể tự đẩy tài liệu của mình.'); st.votes = st.votes.filter(v => !(v.user_id === me.id && v.document_id === id)); if (on) st.votes.push({ user_id: me.id, document_id: id, created_at: new Date().toISOString() }); await save(); },
+    async ranks(since) { return count(since); },
+    async messages(room, limit) { return structuredClone(st.messages.filter(m => (m.subject_id || '') === room).sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-limit)); },
+    async send(room, body, docId) { st.messages.push({ id: uid(), subject_id: room || null, document_id: docId || null, user_id: me.id, by_name: me.full_name, by_role: me.role, body, created_at: new Date().toISOString() }); await save(); },
+    async delMessage(id) { st.messages = st.messages.filter(m => m.id !== id || (m.user_id !== me.id && !staff())); await save(); },
+    async unread(since) { return st.messages.filter(m => m.user_id !== me.id && m.created_at > since).length; },
+    onChat() { return () => {}; }
   };
 }
 
@@ -115,9 +130,9 @@ function cloudStore(cfg) {
     async resetPw(email) { ck(await sb.auth.resetPasswordForEmail(email, { redirectTo: back() })); },
     async setPw(password) { ck(await sb.auth.updateUser({ password })); this.recovery = false; },
     async load() {
-      const [subjects, docs, marks, users] = await Promise.all([all(() => sb.from('subjects').select('*').order('created_at').order('id')), all(() => sb.from('documents').select('*, versions(*), doc_stats(views,downloads)').order('updated_at', { ascending: false }).order('id')), all(() => sb.from('bookmarks').select('document_id').order('document_id')), me.role === 'admin' ? all(() => sb.from('profiles').select('*').order('created_at').order('id')) : []]);
+      const [subjects, docs, marks, users, votes, voted] = await Promise.all([all(() => sb.from('subjects').select('*').order('created_at').order('id')), all(() => sb.from('documents').select('*, versions(*), doc_stats(views,downloads)').order('updated_at', { ascending: false }).order('id')), all(() => sb.from('bookmarks').select('document_id').order('document_id')), me.role === 'admin' ? all(() => sb.from('profiles').select('*').order('created_at').order('id')) : [], this.ranks(), all(() => sb.from('votes').select('document_id').order('document_id'))]);
       // Bỏ tài liệu tải lên dở dang (chưa có phiên bản nào).
-      return { subjects, users, marks: marks.map(m => m.document_id), docs: docs.filter(d => d.versions.length).map(d => { const s = [].concat(d.doc_stats || [])[0] || {}; return { ...d, views: s.views || 0, downloads: s.downloads || 0, versions: d.versions.sort((a, b) => b.n - a.n) }; }) };
+      return { subjects, users, votes, voted: voted.map(v => v.document_id), marks: marks.map(m => m.document_id), docs: docs.filter(d => d.versions.length).map(d => { const s = [].concat(d.doc_stats || [])[0] || {}; return { ...d, views: s.views || 0, downloads: s.downloads || 0, versions: d.versions.sort((a, b) => b.n - a.n) }; }) };
     },
     async saveSubject({ id, name, short, grp, color, description }) { const r = { name, short, grp, color, description }; ck(id ? await sb.from('subjects').update(r).eq('id', id) : await sb.from('subjects').insert(r)); },
     async delSubject(id) { ck(await sb.from('subjects').delete().eq('id', id)); },
@@ -135,7 +150,17 @@ function cloudStore(cfg) {
     async setRole(uid, r) { ck(await sb.rpc('set_role', { uid, r })); },
     async updateMe(f) { ck(await sb.from('profiles').update(f).eq('id', me.id)); Object.assign(me, f); },
     async consent(ok) { ck(await sb.rpc('set_research_consent', { ok })); me.research_consent = ok; },
-    async events() { return all(() => sb.from('events').select('user_id,document_id,kind,at').order('id')); }
+    async events() { return all(() => sb.from('events').select('user_id,document_id,kind,at').order('id')); },
+    async vote(id, on) { ck(on ? await sb.from('votes').insert({ document_id: id }) : await sb.from('votes').delete().eq('document_id', id).eq('user_id', me.id)); },
+    async ranks(since) { return Object.fromEntries((await all(() => sb.rpc('vote_counts', since ? { since } : {}).order('document_id'))).map(r => [r.document_id, Number(r.n)])); },
+    async messages(room, limit) { const q = sb.from('messages').select('*'); return ck(await (room ? q.eq('subject_id', room) : q.is('subject_id', null)).order('created_at', { ascending: false }).order('id').limit(limit)).reverse(); },
+    async send(room, body, docId) { ck(await sb.from('messages').insert({ subject_id: room || null, document_id: docId || null, user_id: me.id, body })); },
+    async delMessage(id) { ck(await sb.from('messages').delete().eq('id', id)); },
+    async unread(since) { const r = await sb.from('messages').select('id', { count: 'exact', head: true }).gt('created_at', since).neq('user_id', me.id); ck(r); return r.count || 0; },
+    onChat(fn) {
+      let ch; sb.auth.getSession().then(({ data }) => { if (ch === null) return; sb.realtime.setAuth(data.session?.access_token); ch = sb.channel('chat-lop').on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, fn).subscribe(); });
+      return () => { if (ch) sb.removeChannel(ch); ch = null; };
+    }
   };
 }
 window.STORE = CONFIG.supabaseUrl && CONFIG.supabaseAnonKey ? cloudStore(CONFIG) : demoStore();
